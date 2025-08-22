@@ -388,29 +388,29 @@
   <!--文件载入-->
   <div class="m-p-temp-url">测试链接：http://1257120875.vod2.myqcloud.com/0ef121cdvodtransgzp1257120875/3055695e5285890780828799271/v.f230.m3u8</div>
   <section class="m-p-input-container">
-    <input type="text" v-model="url" :disabled="downloading" placeholder="请输入 m3u8 链接">
-    <input type="text" v-model="title" :disabled="downloading" placeholder="请输入文件名" style="max-width: 200px; margin-left: 10px;">
+    <input type="text" v-model="url" placeholder="请输入 m3u8 链接">
+    <input type="text" v-model="title" placeholder="请输入文件名" style="max-width: 200px; margin-left: 10px;">
 
     <!--范围查询-->
     <template v-if="!downloading || rangeDownload.isShowRange">
       <div v-if="!rangeDownload.isShowRange" @click="getM3U8(true)">特定范围下载</div>
       <template v-else>
-        <input class="range-input" type="number" v-model="rangeDownload.startSegment" :disabled="downloading" placeholder="起始片段">
-        <input class="range-input" type="number" v-model="rangeDownload.endSegment" :disabled="downloading" placeholder="截止片段">
+        <input class="range-input" type="number" v-model="rangeDownload.startSegment" placeholder="起始片段">
+        <input class="range-input" type="number" v-model="rangeDownload.endSegment" placeholder="截止片段">
       </template>
     </template>
 
     <!--还未开始下载-->
-    <template v-if="!downloading">
+    <template>
       <div @click="getM3U8(false)">原格式下载</div>
       <div @click="getMP4">转码为MP4下载</div>
     </template>
     <div v-else-if="finishNum === rangeDownload.targetSegment && rangeDownload.targetSegment > 0" class="disable">下载完成</div>
     <div v-else @click="togglePause">{{ isPause ? '恢复下载' : '暂停下载' }}</div>
   </section>
-  <div v-if="!downloading && isSupperStreamWrite" class="m-p-stream" @click="streamDownload(false)">特大视频原格式下载，边下载边保存，彻底解决大文件下载内存不足问题 </div>
-  <div v-if="!downloading && isSupperStreamWrite" class="m-p-stream" @click="streamDownload(true)">特大视频 MP4 格式下载，边下载边保存，彻底解决大文件下载内存不足问题 </div>
-  <a v-if="!downloading" class="m-p-report" target="_blank" href="https://segmentfault.com/a/1190000021847172">运行出现问题，可点击此按钮留言反馈，作者将第一时间跟进，共同维护本项目</a>
+  <div class="m-p-stream" @click="streamDownload(false)">特大视频原格式下载，边下载边保存，彻底解决大文件下载内存不足问题 </div>
+  <div class="m-p-stream" @click="streamDownload(true)">特大视频 MP4 格式下载，边下载边保存，彻底解决大文件下载内存不足问题 </div>
+  <a class="m-p-report" target="_blank" href="https://segmentfault.com/a/1190000021847172">运行出现问题，可点击此按钮留言反馈，作者将第一时间跟进，共同维护本项目</a>
 
   <div class="m-p-cross" @click="copyCode">当无法下载，资源发生跨域限制时，在视频源页面打开控制台，注入代码解决，点击本按钮复制代码</div>
   <a class="m-p-final" target="_blank" href="https://segmentfault.com/a/1190000025182822">下载的视频看不了？试试这个终结解决方案「无差别视频提取工具」，有配套「油猴」插件啦！！！</a>
@@ -604,16 +604,12 @@ new Vue({
         alert('链接有误，请重新输入')
         return
       }
-      if (this.downloading) {
-        alert('资源下载中，请稍后')
-        return
-      }
 
       // 在下载页面才触发，代码注入的页面不需要校验
       // 当前协议不一致，切换协议
       if (location.href.indexOf('blog.luckly-mjw.cn') > -1 && this.url.indexOf(location.protocol) === -1) {
         //alert('当前协议不一致，跳转至正确页面重新下载')
-        location.href = `${this.url.split(':')[0]}://m3u8.hkasr.com/index.html?source=${this.url}`
+        location.href = `${this.url.split(':')[0]}://m3u8.local.io/index.html?source=${this.url}`
         return
       }
 
@@ -630,6 +626,13 @@ new Vue({
         success: (m3u8Str) => {
           this.tsUrlList = []
           this.finishList = []
+          this.mediaFileList = []
+          this.streamDownloadIndex = 0
+          this.finishNum = 0
+          this.errorNum = 0
+          this.durationSecond = 0
+          this.rangeDownload.startSegment = 0
+          this.rangeDownload.endSegment = 0
 
           // 提取 ts 视频片段地址
           m3u8Str.split('\n').forEach((item) => {
