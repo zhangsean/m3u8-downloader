@@ -390,6 +390,7 @@
   <section class="m-p-input-container">
     <input type="text" v-model="url" placeholder="请输入 m3u8 链接">
     <input type="text" v-model="title" placeholder="请输入文件名" style="max-width: 200px; margin-left: 10px;">
+  <input type="text" v-model="customOrigin" placeholder="自定义 Origin（可选）" style="max-width: 300px; margin-left: 10px;">
 
     <!--范围查询-->
     <template v-if="!downloading || rangeDownload.isShowRange">
@@ -457,6 +458,7 @@ new Vue({
       url: '', // 在线链接
       tips: 'm3u8 视频在线提取工具', // 顶部提示
       title: '', // 视频标题
+  customOrigin: '', // 自定义 Origin
       isPause: false, // 是否暂停下载
       isGetMP4: false, // 是否转码为 MP4 下载
       durationSecond: 0, // 视频持续时长
@@ -489,6 +491,7 @@ new Vue({
           return new TextEncoder().encode(str)
         },
       },
+      mediaSequence: 0, // m3u8 声明的起始媒体序列号，用于无显式 IV 时的 AES 解密
     }
   },
 
@@ -584,7 +587,14 @@ new Vue({
     streamDownload(isMp4){
       this.isGetMP4 = isMp4
       let fileName = this.getFileName()
-      this.streamWriter = window.streamSaver.createWriteStream(`${fileName}.${isMp4 ? 'mp4' : 'ts'}`).getWriter()
+    // Build headers object if custom origin/referer provided
+    const ssHeaders = {}
+    if (this.customOrigin) {
+      ssHeaders['Origin'] = this.customOrigin
+      // derive Referer as Origin + '/'
+      ssHeaders['Referer'] = this.customOrigin.replace(/\/$/, '') + '/'
+    }
+    this.streamWriter = window.streamSaver.createWriteStream(`${fileName}.${isMp4 ? 'mp4' : 'ts'}`, { headers: ssHeaders }).getWriter()
       this.getM3U8()
     },
 
@@ -633,6 +643,10 @@ new Vue({
           this.durationSecond = 0
           this.rangeDownload.startSegment = 0
           this.rangeDownload.endSegment = 0
+
+          // 解析媒体序列号，用于无显式 IV 时的 AES 解密
+          let mediaSeqMatch = m3u8Str.match(/#EXT-X-MEDIA-SEQUENCE:(\d+)/)
+          this.mediaSequence = mediaSeqMatch ? parseInt(mediaSeqMatch[1]) : 0
 
           // 提取 ts 视频片段地址
           m3u8Str.split('\n').forEach((item) => {
@@ -738,7 +752,7 @@ new Vue({
 
     // ts 片段的 AES 解码
     aesDecrypt(data, index) {
-      let iv = this.aesConf.iv || new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, index])
+      let iv = this.aesConf.iv || new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, this.mediaSequence + index])
       return this.aesConf.decryptor.decrypt(data, 0, iv.buffer || iv, true)
     },
 
@@ -950,6 +964,13 @@ new Vue({
             if (this.url) {
               script = script.replace(`url: '', // 在线链接`, `url: '${this.url}',`);
             }
+            // inject custom origin/referer if provided
+            if (this.customOrigin) {
+              script = script.replace(`// 加载 stream 流式下载器`, `// 加载 stream 流式下载器\n            window.__customOrigin = '${this.customOrigin}';`)
+              // also replace default data value so injected Vue picks it up
+              script = script.replace(`customOrigin: ''`, `customOrigin: '${this.customOrigin}'`)
+            }
+            // referer will be derived from __customOrigin in injected script
 
             let codeStr = `
             // 注入html

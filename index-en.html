@@ -363,6 +363,7 @@
     <input type="text" v-model="url" :disabled="downloading" placeholder="Please input m3u8 url">
 
     <!--范围查询-->
+    <input type="text" v-model="customOrigin" placeholder="Custom Origin (optional)" style="max-width: 300px; margin-left: 10px;">
     <template v-if="!downloading || rangeDownload.isShowRange">
       <div v-if="!rangeDownload.isShowRange" @click="getM3U8(true)">Set range</div>
       <template v-else>
